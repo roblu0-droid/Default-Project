@@ -190,7 +190,10 @@
           '<td><div class="admin-address">' + esc(order.barangay) + ", " + esc(order.municipality) +
           '</div><span class="admin-sub">' + esc(order.payment_method) + "</span></td>";
         const totalCell = '<td class="admin-total">' + money(order.total_php) + "</td>";
-        const statusCell = "<td>" + statusBadge(order.status) + "</td>";
+        const statusCell = "<td>" + statusBadge(order.status) +
+          (order.cancel_reason
+            ? '<span class="admin-sub">Reason: ' + esc(order.cancel_reason) + "</span>"
+            : "") + "</td>";
         const finalCells = archivedView
           ? '<td><span class="admin-sub">' + esc(formatDateTime(order.archived_at)) + "</span></td>" +
             '<td><div class="admin-actions">' +
@@ -386,15 +389,28 @@
     stream.addEventListener("integration", (event) => {
       try {
         const log = JSON.parse(event.data);
-        if (!log || log.event_type !== "ORDER_DELIVERY_CONFIRMED") return;
+        if (!log) return;
         const payload = log.payload || {};
-        toast(
-          log.title || "Customer confirmed delivery",
-          (payload.customer || "A customer") + " confirmed " +
-            (payload.order_reference || "an order") + " was delivered.",
-          "success"
-        );
-        loadOrders(true);
+        if (log.event_type === "ORDER_DELIVERY_CONFIRMED") {
+          toast(
+            log.title || "Customer confirmed delivery",
+            (payload.customer || "A customer") + " confirmed " +
+              (payload.order_reference || "an order") + " was delivered.",
+            "success"
+          );
+          loadOrders(true);
+          return;
+        }
+        if (log.event_type === "ORDER_CANCELLED_BY_CUSTOMER") {
+          toast(
+            log.title || "Customer cancelled order",
+            (payload.customer || "A customer") + " cancelled " +
+              (payload.order_reference || "an order") + ". Reason: " +
+              (payload.reason || "not provided"),
+            "error"
+          );
+          loadOrders(true);
+        }
       } catch (error) {
         /* ignore malformed frames */
       }

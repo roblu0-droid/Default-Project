@@ -60,7 +60,8 @@ CREATE TABLE IF NOT EXISTS orders (
     hub TEXT NOT NULL,
     notes TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    archived_at TEXT
+    archived_at TEXT,
+    cancel_reason TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS order_items (
@@ -145,6 +146,10 @@ def init_db() -> None:
         order_columns = {row["name"] for row in conn.execute("PRAGMA table_info(orders)").fetchall()}
         if "archived_at" not in order_columns:
             conn.execute("ALTER TABLE orders ADD COLUMN archived_at TEXT")
+        if "cancel_reason" not in order_columns:
+            conn.execute(
+                "ALTER TABLE orders ADD COLUMN cancel_reason TEXT NOT NULL DEFAULT ''"
+            )
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_orders_archive ON orders(archived_at, status)"
         )

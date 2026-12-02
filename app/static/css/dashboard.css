@@ -2018,6 +2018,47 @@
 .status-ready { background: rgba(88, 15, 40, 0.1); color: var(--burgundy-soft); }
 .status-out { background: rgba(238, 98, 0, 0.14); color: var(--ember); }
 
+/* ---------- Cancel order ---------- */
+.order-cancel-btn {
+  border: 1px solid rgba(176, 35, 61, 0.3);
+  border-radius: 9px;
+  padding: 8px 12px;
+  background: rgba(176, 35, 61, 0.06);
+  color: #b0233d;
+  font: inherit;
+  font-size: 0.66rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.order-cancel-btn:hover { background: rgba(176, 35, 61, 0.12); }
+.order-cancel-btn:disabled { opacity: 0.5; cursor: wait; }
+
+.cancel-modal { width: min(100%, 560px); }
+.cancel-modal-copy { margin-bottom: 18px; color: var(--muted); font-size: 0.86rem; }
+.cancel-reasons { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
+.cancel-reason {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 14px; border: 1px solid var(--line);
+  border-radius: 14px; background: rgba(255,255,255,0.7); cursor: pointer;
+}
+.cancel-reason:has(input:checked) { border-color: rgba(176,35,61,0.45); background: rgba(176,35,61,0.05); }
+.cancel-reason input { accent-color: #b0233d; width: 17px; height: 17px; }
+.cancel-reason span { font-size: 0.84rem; font-weight: 600; color: var(--ink); }
+.cancel-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; }
+.danger-button {
+  border: 0; border-radius: 12px; padding: 12px 18px;
+  background: #b0233d; color: #fff; font: inherit;
+  font-size: 0.78rem; font-weight: 800; cursor: pointer;
+}
+.danger-button:hover { filter: brightness(1.05); }
+.danger-button:disabled { opacity: 0.5; cursor: wait; }
+.detail-cancel-reason {
+  width: 100%; margin: 0; padding: 10px 12px;
+  border-radius: 10px; background: rgba(176,35,61,0.06);
+  color: #b0233d; font-size: 0.74rem; font-weight: 600;
+}
+
 /* ==========================================================================
    Hide the system-integration demo from the customer-facing app.
    Remove this block to bring the live trace and pattern cards back.

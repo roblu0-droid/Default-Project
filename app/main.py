@@ -46,6 +46,14 @@ EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 PHONE_RE = re.compile(r"^[0-9+\-\s()]{7,20}$")
 
 ORDER_STATUSES = ("Preparing", "Ready", "Out for delivery", "Delivered", "Cancelled")
+CANCEL_REASONS = (
+    "Changed my mind",
+    "Need to change delivery address",
+    "Too expensive",
+    "Ordered by mistake",
+    "Other",
+)
+CANCELLABLE_STATUSES = ("Preparing", "Ready")
 
 # Shopee-style customer copy for every admin status change.
 STATUS_UPDATES = {
@@ -146,6 +154,11 @@ class OrderIn(BaseModel):
 
 class StatusIn(BaseModel):
     status: Literal["Preparing", "Ready", "Out for delivery", "Delivered", "Cancelled"]
+
+
+class CancelIn(BaseModel):
+    reason: str = Field(min_length=3, max_length=120)
+    details: str = Field(default="", max_length=300)
 
 
 # ---------------------------------------------------------------------------
@@ -391,6 +404,7 @@ def _serialize_order(row, items) -> dict:
         "notes": row["notes"],
         "created_at": row["created_at"],
         "archived_at": row["archived_at"] if "archived_at" in row.keys() else None,
+        "cancel_reason": row["cancel_reason"] if "cancel_reason" in row.keys() else "",
         "items": [
             {
                 "menu_item_id": item["menu_item_id"],
@@ -636,6 +650,81 @@ async def confirm_delivered(order_id: int, user: dict = Depends(require_user)):
         user_id=user["id"], order=order, notification=notification
     )
     integration_bus.publish_delivery_confirmation(order=order, admin_ids=admin_ids)
+    return {"order": order, "notification": notification}
+
+
+@app.post("/api/orders/{order_id}/cancel")
+async def cancel_order(
+    order_id: int, payload: CancelIn, user: dict = Depends(require_user)
+):
+    """Customer cancels with a Shopee-style reason; admins are alerted live."""
+    reason = payload.reason.strip()
+    if reason not in CANCEL_REASONS:
+        raise HTTPException(status_code=422, detail="Choose a valid cancellation reason.")
+    details = payload.details.strip()
+    full_reason = reason + (" — " + details if details else "")
+
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT * FROM orders WHERE id = ? AND customer_id = ?",
+            (order_id, user["id"]),
+        ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Order not found.")
+        if row["status"] not in CANCELLABLE_STATUSES:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "This order can no longer be cancelled. "
+                    "Once the rider has it, please contact support instead."
+                ),
+            )
+
+        base_title, base_message = STATUS_UPDATES["Cancelled"]
+        message = base_message + " Reason: " + full_reason + "."
+        previous_status = row["status"]
+        conn.execute(
+            """
+            UPDATE orders
+               SET status = 'Cancelled', cancel_reason = ?
+             WHERE id = ?
+            """,
+            (full_reason, order_id),
+        )
+        cursor = conn.execute(
+            """
+            INSERT INTO notifications (
+                user_id, order_id, title, message, status, previous_status
+            ) VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (user["id"], order_id, base_title, message, "Cancelled", previous_status),
+        )
+        notification_row = conn.execute(
+            """
+            SELECT n.*, o.reference AS order_reference
+              FROM notifications n
+              JOIN orders o ON o.id = n.order_id
+             WHERE n.id = ?
+            """,
+            (cursor.lastrowid,),
+        ).fetchone()
+        items = conn.execute(
+            "SELECT * FROM order_items WHERE order_id = ? ORDER BY id", (order_id,)
+        ).fetchall()
+        updated_row = conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
+        order = _serialize_order(updated_row, items)
+        admin_ids = [
+            admin["id"]
+            for admin in conn.execute("SELECT id FROM users WHERE is_admin = 1").fetchall()
+        ]
+
+    notification = _serialize_notification(notification_row)
+    integration_bus.publish_status_event(
+        user_id=user["id"], order=order, notification=notification
+    )
+    integration_bus.publish_cancellation(
+        order=order, admin_ids=admin_ids, reason=full_reason
+    )
     return {"order": order, "notification": notification}
 
 

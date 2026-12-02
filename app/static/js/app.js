@@ -777,6 +777,10 @@
     return "in the kitchen";
   }
 
+  function canCancelOrder(status) {
+    return status === "Preparing" || status === "Ready";
+  }
+
   function orderItemsSummary(items) {
     const names = items.map((item) => item.quantity + "× " + item.name);
     if (names.length <= 2) return names.join(" · ");
@@ -815,6 +819,10 @@
           esc(order.payment_method) + " · " + esc(statusHint(order.status)) +
           "</span>" +
           '<div class="order-actions">' +
+          (canCancelOrder(order.status)
+            ? '<button class="order-cancel-btn" type="button" data-cancel-order="' +
+              order.id + '">Cancel</button>'
+            : "") +
           (order.status === "Out for delivery"
             ? '<button class="confirm-delivered" type="button" data-confirm-delivered="' +
               order.id + '"><span>Confirm delivered</span></button>'
@@ -1077,9 +1085,16 @@
       "</div>" +
       '<div class="trace-mini"><h3>Integration trail</h3>' + trace + "</div>" +
       '<div class="detail-actions">' +
+      (canCancelOrder(order.status)
+        ? '<button class="order-cancel-btn" type="button" data-cancel-order="' +
+          order.id + '">Cancel order</button>'
+        : "") +
       (order.status === "Out for delivery"
         ? '<button class="confirm-delivered" type="button" data-confirm-delivered="' +
           order.id + '"><span>Confirm delivered</span></button>'
+        : "") +
+      (order.cancel_reason
+        ? '<p class="detail-cancel-reason">Cancellation reason: ' + esc(order.cancel_reason) + "</p>"
         : "") +
       '<button class="primary-cta small" type="button" data-reorder="' + order.id + '"><span>Re-order these dishes</span></button>' +
       '<button class="outline-button small" type="button" data-close-order>Close</button>' +
@@ -1111,6 +1126,58 @@
     const modal = $("#orderModal");
     if (modal) modal.hidden = true;
     syncBodyLock();
+  }
+
+  let cancelOrderId = null;
+  function openCancelModal(orderId) {
+    cancelOrderId = orderId;
+    const modal = $("#cancelModal");
+    const form = $("#cancelOrderForm");
+    const error = $("#cancelError");
+    if (error) { error.hidden = true; error.textContent = ""; }
+    if (form) form.reset();
+    if (modal) modal.hidden = false;
+    syncBodyLock();
+  }
+
+  function closeCancelModal() {
+    cancelOrderId = null;
+    const modal = $("#cancelModal");
+    if (modal) modal.hidden = true;
+    syncBodyLock();
+  }
+
+  async function submitCancelOrder(e) {
+    e.preventDefault();
+    if (!cancelOrderId) return;
+    const form = $("#cancelOrderForm");
+    const error = $("#cancelError");
+    const submitBtn = $("#cancelOrderSubmit");
+    const reason = (new FormData(form).get("cancel_reason") || "").toString();
+    const details = ($("#cancelDetails") && $("#cancelDetails").value || "").trim();
+    if (!reason) {
+      if (error) { error.hidden = false; error.textContent = "Please choose a cancellation reason."; }
+      return;
+    }
+    if (error) { error.hidden = true; error.textContent = ""; }
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      const payload = await api("/api/orders/" + cancelOrderId + "/cancel", {
+        method: "POST",
+        body: JSON.stringify({ reason: reason, details: details }),
+      });
+      const index = state.orders.findIndex((o) => o.id === cancelOrderId);
+      if (index >= 0) state.orders[index] = payload.order;
+      toast("Order cancelled", "Your cancellation note was sent to the team.", "success");
+      closeCancelModal();
+      closeOrderModal();
+      renderOrders();
+      loadNotifications();
+    } catch (err) {
+      if (error) { error.hidden = false; error.textContent = err.message || "Could not cancel order."; }
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
   }
 
   /* ------------------------------------------------------------------ */
@@ -1450,11 +1517,13 @@
   $("#ordersList") &&
     $("#ordersList").addEventListener("click", (event) => {
       const confirm = event.target.closest("[data-confirm-delivered]");
+      const cancel = event.target.closest("[data-cancel-order]");
       const view = event.target.closest("[data-order-view]");
       const trace = event.target.closest("[data-order-trace]");
       const browse = event.target.closest("[data-browse-menu]");
       const retry = event.target.closest("#retryOrdersButton");
       if (confirm) confirmDelivered(Number(confirm.dataset.confirmDelivered), confirm);
+      else if (cancel) openCancelModal(Number(cancel.dataset.cancelOrder));
       else if (view) openOrderModal(Number(view.dataset.orderView));
       else if (trace) openOrderModal(Number(trace.dataset.orderTrace), true);
       else if (browse) sectionForScroll("menu");
@@ -1462,6 +1531,13 @@
     });
 
   $("#orderModalCloseButton") && $("#orderModalCloseButton").addEventListener("click", closeOrderModal);
+  $("#cancelModalCloseButton") && $("#cancelModalCloseButton").addEventListener("click", closeCancelModal);
+  $("#cancelModalKeepButton") && $("#cancelModalKeepButton").addEventListener("click", closeCancelModal);
+  $("#cancelOrderForm") && $("#cancelOrderForm").addEventListener("submit", submitCancelOrder);
+  $("#cancelModal") &&
+    $("#cancelModal").addEventListener("click", (event) => {
+      if (event.target === $("#cancelModal")) closeCancelModal();
+    });
   $("#orderModal") &&
     $("#orderModal").addEventListener("click", (event) => {
       if (event.target === $("#orderModal")) closeOrderModal();
@@ -1469,6 +1545,11 @@
       const confirm = event.target.closest("[data-confirm-delivered]");
       if (confirm) {
         confirmDelivered(Number(confirm.dataset.confirmDelivered), confirm);
+        return;
+      }
+      const cancel = event.target.closest("[data-cancel-order]");
+      if (cancel) {
+        openCancelModal(Number(cancel.dataset.cancelOrder));
         return;
       }
       const reorder = event.target.closest("[data-reorder]");

@@ -573,6 +573,38 @@
     </div>
   </div>
 
+  <!-- Cancel order modal -->
+  <div class="modal-backdrop" id="cancelModal" hidden>
+    <div class="modal-card cancel-modal" role="dialog" aria-modal="true" aria-labelledby="cancelTitle">
+      <button class="modal-close" type="button" id="cancelModalCloseButton" aria-label="Close cancel dialog">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+      <span class="modal-eyebrow">Cancel order</span>
+      <h2 id="cancelTitle">Why do you want to cancel?</h2>
+      <p class="cancel-modal-copy">Choose a reason so the kitchen and rider know what happened.</p>
+      <form id="cancelOrderForm" novalidate>
+        <div class="cancel-reasons" role="radiogroup" aria-label="Cancellation reason">
+          <label class="cancel-reason"><input type="radio" name="cancel_reason" value="Changed my mind"><span>Changed my mind</span></label>
+          <label class="cancel-reason"><input type="radio" name="cancel_reason" value="Need to change delivery address"><span>Need to change delivery address</span></label>
+          <label class="cancel-reason"><input type="radio" name="cancel_reason" value="Too expensive"><span>Too expensive</span></label>
+          <label class="cancel-reason"><input type="radio" name="cancel_reason" value="Ordered by mistake"><span>Ordered by mistake</span></label>
+          <label class="cancel-reason"><input type="radio" name="cancel_reason" value="Other"><span>Other</span></label>
+        </div>
+        <div class="field-group">
+          <label for="cancelDetails">Additional details <span>(optional)</span></label>
+          <div class="field-shell textarea-shell">
+            <textarea id="cancelDetails" name="details" rows="2" maxlength="300" placeholder="Tell us more if needed…"></textarea>
+          </div>
+        </div>
+        <div class="form-error" id="cancelError" role="alert" hidden></div>
+        <div class="cancel-actions">
+          <button class="outline-button" type="button" id="cancelModalKeepButton">Keep order</button>
+          <button class="danger-button" type="submit" id="cancelOrderSubmit">Cancel order</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Profile modal -->
   <div class="modal-backdrop" id="profileModal" hidden>
     <div class="profile-modal" role="dialog" aria-modal="true" aria-labelledby="profileTitle">
