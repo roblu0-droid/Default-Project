@@ -20,6 +20,7 @@
     filter: "All",
     view: "active",
     archivedCount: 0,
+    cancelledCount: 0,
     busy: new Set(),
     timer: null,
   };
@@ -120,8 +121,12 @@
     }
     const count = $("#archivedCount");
     if (count) count.textContent = String(state.archivedCount);
-    const archiveButton = $("#archiveDeliveredButton");
-    if (archiveButton) archiveButton.hidden = state.view === "archived";
+    const cancelledCount = $("#cancelledCount");
+    if (cancelledCount) cancelledCount.textContent = String(state.cancelledCount);
+    const deliveredButton = $("#archiveDeliveredButton");
+    if (deliveredButton) deliveredButton.hidden = state.view !== "active";
+    const cancelledButton = $("#archiveCancelledButton");
+    if (cancelledButton) cancelledButton.hidden = state.view === "archived";
   }
 
   function renderFilters() {
@@ -142,22 +147,25 @@
 
   function renderTable() {
     if (!table) return;
-    const archivedView = state.view === "archived";
+    const archiveStyle = state.view === "archived" || state.view === "cancelled";
     const orders = state.filter === "All"
       ? state.orders
       : state.orders.filter((order) => order.status === state.filter);
 
     if (!orders.length) {
-      table.innerHTML = '<div class="admin-empty"><strong>Nothing here yet</strong>' +
-        (archivedView
-          ? "Archived orders will appear here after you clear delivered orders."
+      const emptyCopy = state.view === "archived"
+        ? "Archived orders will appear here after you clear delivered or cancelled orders."
+        : state.view === "cancelled"
+          ? "No cancelled orders yet. Customer cancellations appear here with their reasons."
           : state.filter === "All"
             ? "Customer orders will appear as soon as someone checks out."
-            : "No orders currently at " + esc(state.filter) + ".") + "</div>";
+            : "No orders currently at " + esc(state.filter) + ".";
+      table.innerHTML = '<div class="admin-empty"><strong>Nothing here yet</strong>' +
+        emptyCopy + "</div>";
       return;
     }
 
-    const headers = archivedView
+    const headers = archiveStyle
       ? "<th>Order</th><th>Customer</th><th>Items</th><th>Total</th><th>Status</th>" +
         "<th>Archived</th><th>Action</th>"
       : "<th>Order</th><th>Customer</th><th>Items</th><th>Deliver to</th>" +
@@ -194,11 +202,16 @@
           (order.cancel_reason
             ? '<span class="admin-sub">Reason: ' + esc(order.cancel_reason) + "</span>"
             : "") + "</td>";
-        const finalCells = archivedView
-          ? '<td><span class="admin-sub">' + esc(formatDateTime(order.archived_at)) + "</span></td>" +
+        const finalCells = archiveStyle
+          ? '<td><span class="admin-sub">' +
+            (order.archived_at ? esc(formatDateTime(order.archived_at)) : "In queue") +
+            "</span></td>" +
             '<td><div class="admin-actions">' +
-            '<button class="admin-restore" type="button" data-restore="' + order.id + '"' +
-            (busy ? " disabled" : "") + ">Restore</button></div></td>"
+            (order.archived_at
+              ? '<button class="admin-restore" type="button" data-restore="' + order.id + '"' +
+                (busy ? " disabled" : "") + ">Restore</button>"
+              : '<span class="admin-sub">—</span>') +
+            "</div></td>"
           : '<td><div class="admin-actions">' +
             '<select class="admin-status-select" data-status-select="' + order.id + '"' +
             (busy ? " disabled" : "") + ">" + options + "</select>" +
@@ -209,7 +222,7 @@
             ">Auto progress</button></div></td>";
         return (
           "<tr>" + refCell + customerCell + itemsCell +
-          (archivedView ? "" : addressCell) + totalCell + statusCell + finalCells +
+          (archiveStyle ? "" : addressCell) + totalCell + statusCell + finalCells +
           "</tr>"
         );
       }).join("") +
@@ -221,6 +234,7 @@
       const payload = await api("/api/admin/orders?view=" + state.view);
       state.orders = payload.orders || [];
       state.archivedCount = Number(payload.archived_count) || 0;
+      state.cancelledCount = Number(payload.cancelled_count) || 0;
       renderViewSwitch();
       renderStats(payload);
       renderFilters();
@@ -348,30 +362,36 @@
     refreshButton.addEventListener("click", () => loadOrders());
   }
 
-  const archiveButton = $("#archiveDeliveredButton");
-  if (archiveButton) {
-    archiveButton.addEventListener("click", async () => {
-      const count = state.orders.filter((order) => order.status === "Delivered").length;
+  function bindArchiveButton(selector, status, endpoint) {
+    const button = $(selector);
+    if (!button) return;
+    button.addEventListener("click", async () => {
+      const count = state.orders.filter(
+        (order) => order.status === status && !order.archived_at
+      ).length;
       if (!count) {
-        toast("Nothing to archive", "There are no Delivered orders in the queue.", "info");
+        toast("Nothing to archive", "There are no " + status + " orders in this view.", "info");
         return;
       }
-      const label = count + " delivered order" + (count === 1 ? "" : "s");
+      const label = count + " " + status.toLowerCase() + " order" + (count === 1 ? "" : "s");
       if (!window.confirm("Archive " + label + "? Customers will still see them in their order history.")) {
         return;
       }
-      archiveButton.disabled = true;
+      button.disabled = true;
       try {
-        const payload = await api("/api/admin/orders/archive-delivered", { method: "POST" });
-        toast("Queue cleared", payload.message, "success");
+        const payload = await api(endpoint, { method: "POST" });
+        toast("Archive updated", payload.message, "success");
         await loadOrders(true);
       } catch (error) {
         toast("Could not archive", error.message, "error");
       } finally {
-        archiveButton.disabled = false;
+        button.disabled = false;
       }
     });
   }
+
+  bindArchiveButton("#archiveDeliveredButton", "Delivered", "/api/admin/orders/archive-delivered");
+  bindArchiveButton("#archiveCancelledButton", "Cancelled", "/api/admin/orders/archive-cancelled");
 
   const logoutButton = $("#adminLogoutButton");
   if (logoutButton) {

@@ -731,19 +731,29 @@ async def cancel_order(
 # ---------------------------------------------------------------------------
 # Admin API — master view of every customer order
 # ---------------------------------------------------------------------------
-def _all_orders(limit: int = 100, *, archived: bool = False) -> list[dict]:
-    where = "o.archived_at IS NOT NULL" if archived else "o.archived_at IS NULL"
+def _all_orders(
+    limit: int = 100, *, archived: bool | None = None, status: str | None = None
+) -> list[dict]:
+    clauses = []
+    params: list = []
+    if status:
+        clauses.append("o.status = ?")
+        params.append(status)
+    if archived is not None:
+        clauses.append("o.archived_at IS NOT NULL" if archived else "o.archived_at IS NULL")
+    where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+    params.append(limit)
     with get_connection() as conn:
         rows = conn.execute(
             f"""
             SELECT o.*, u.email AS customer_email
               FROM orders o
               JOIN users u ON u.id = o.customer_id
-             WHERE {where}
+             {where}
              ORDER BY o.id DESC
              LIMIT ?
             """,
-            (limit,),
+            params,
         ).fetchall()
         orders = []
         for row in rows:
@@ -759,18 +769,28 @@ def _all_orders(limit: int = 100, *, archived: bool = False) -> list[dict]:
 async def admin_list_orders(
     view: str = Query("active"), admin: dict = Depends(require_admin)
 ):
-    if view not in {"active", "archived"}:
+    if view not in {"active", "archived", "cancelled"}:
         raise HTTPException(status_code=422, detail="Unknown admin order view.")
-    archived = view == "archived"
-    orders = _all_orders(archived=archived)
+    if view == "active":
+        orders = _all_orders(archived=False)
+    elif view == "archived":
+        orders = _all_orders(archived=True)
+    else:
+        # The Cancelled archive shows every cancelled order, archived or not,
+        # so the admin can review the reasons before clearing them.
+        orders = _all_orders(status="Cancelled")
     with get_connection() as conn:
         archived_count = conn.execute(
             "SELECT COUNT(*) AS c FROM orders WHERE archived_at IS NOT NULL"
+        ).fetchone()["c"]
+        cancelled_count = conn.execute(
+            "SELECT COUNT(*) AS c FROM orders WHERE status = 'Cancelled'"
         ).fetchone()["c"]
     return {
         "orders": orders,
         "view": view,
         "archived_count": archived_count,
+        "cancelled_count": cancelled_count,
         "statuses": ORDER_STATUSES,
         "counts": {
             status: sum(1 for order in orders if order["status"] == status)
@@ -798,6 +818,29 @@ async def admin_archive_delivered(admin: dict = Depends(require_admin)):
         "archived": archived,
         "message": (
             f"Archived {archived} delivered order" + ("" if archived == 1 else "s") +
+            ". Customers still see them in their order history."
+        ),
+    }
+
+
+@app.post("/api/admin/orders/archive-cancelled")
+async def admin_archive_cancelled(admin: dict = Depends(require_admin)):
+    """Clear Cancelled orders from the queue; customer history stays."""
+    archived_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    with get_connection() as conn:
+        cursor = conn.execute(
+            """
+            UPDATE orders
+               SET archived_at = ?
+             WHERE status = 'Cancelled' AND archived_at IS NULL
+            """,
+            (archived_at,),
+        )
+        archived = cursor.rowcount
+    return {
+        "archived": archived,
+        "message": (
+            f"Archived {archived} cancelled order" + ("" if archived == 1 else "s") +
             ". Customers still see them in their order history."
         ),
     }
