@@ -875,6 +875,43 @@
   /* ------------------------------------------------------------------ */
   /* Order notifications — Shopee-style live status updates               */
   /* ------------------------------------------------------------------ */
+  let notifAudio = null;
+  function ensureNotifAudio() {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    if (!notifAudio) notifAudio = new Ctx();
+    if (notifAudio.state === "suspended") {
+      notifAudio.resume().catch(() => {});
+    }
+    return notifAudio;
+  }
+  ["pointerdown", "keydown", "touchstart"].forEach((evt) => {
+    document.addEventListener(evt, ensureNotifAudio, { passive: true });
+  });
+
+  function playNotificationSound() {
+    try {
+      const ctx = ensureNotifAudio();
+      if (!ctx || ctx.state === "suspended") return;
+      const now = ctx.currentTime;
+      const gain = ctx.createGain();
+      gain.connect(ctx.destination);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.12, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.6);
+      [880, 1174.66].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + i * 0.13);
+        osc.connect(gain);
+        osc.start(now + i * 0.13);
+        osc.stop(now + 0.6);
+      });
+    } catch (error) {
+      /* Audio may be blocked until the user interacts with the page. */
+    }
+  }
+
   function notificationIcon(status) {
     const value = String(status || "").toLowerCase();
     if (value.includes("delivered")) return "✓";
@@ -976,6 +1013,7 @@
   function handleStatusEvent(log) {
     const notice = log && log.payload && log.payload.notification;
     if (!notice) return;
+    playNotificationSound();
     toast(notice.title, notice.message, "success");
     loadNotifications();
     loadOrders();
