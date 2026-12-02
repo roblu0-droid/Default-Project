@@ -527,7 +527,33 @@ async def create_order(payload: OrderIn, user: dict = Depends(require_user)):
         "items": snapshot,
     }
     integration = await integration_bus.process_order(integration_payload, user["id"])
-    order["status"] = "Preparing" if integration.get("accepted") else "Needs review"
+    accepted = bool(integration.get("accepted"))
+    order["status"] = "Preparing" if accepted else "Needs review"
+    if accepted:
+        title, message = STATUS_UPDATES["Preparing"]
+        with get_connection() as conn:
+            cursor = conn.execute(
+                """
+                INSERT INTO notifications (
+                    user_id, order_id, title, message, status, previous_status
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (user["id"], order_id, title, message, "Preparing", ""),
+            )
+            notification_row = conn.execute(
+                """
+                SELECT n.*, o.reference AS order_reference
+                  FROM notifications n
+                  JOIN orders o ON o.id = n.order_id
+                 WHERE n.id = ?
+                """,
+                (cursor.lastrowid,),
+            ).fetchone()
+        notification = _serialize_notification(notification_row)
+        integration_bus.publish_status_event(
+            user_id=user["id"], order=order, notification=notification
+        )
+        order["notification"] = notification
     return {"order": order, "integration": integration}
 
 
