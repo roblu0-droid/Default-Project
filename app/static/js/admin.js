@@ -84,7 +84,7 @@
       window.setTimeout(() => el.remove(), 280);
     };
     el.addEventListener("click", remove);
-    window.setTimeout(remove, 5200);
+    window.setTimeout(remove, 3000);
   }
 
   function statusClass(status) {

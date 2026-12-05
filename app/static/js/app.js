@@ -37,6 +37,8 @@
   const cartItemsEl = $("#cartItems");
   const cartEmpty = $("#cartEmpty");
   const cartFooter = $("#cartFooter");
+  const cartQuickAdd = $("#cartQuickAdd");
+  const cartQuickGrid = $("#cartQuickGrid");
   const cartCount = $("#cartCount");
   const integrationLog = $("#integrationLog");
   const consolePlaceholder = $("#consolePlaceholder");
@@ -126,7 +128,7 @@
       window.setTimeout(() => el.remove(), 280);
     };
     el.addEventListener("click", remove);
-    window.setTimeout(remove, 5200);
+    window.setTimeout(remove, 3000);
   }
 
   async function api(path, options = {}) {
@@ -437,6 +439,40 @@
     }
   }
 
+  function quickAddSuggestions(entries) {
+    const inBag = new Set(entries.map(({ item }) => item.id));
+    const available = state.menu.filter(
+      (item) => item.is_available && item.stock_qty > 0 && !inBag.has(item.id)
+    );
+    const picks = [];
+    const addPick = (item) => {
+      if (!item || picks.length >= 3 || picks.some((pick) => pick.id === item.id)) return;
+      picks.push(item);
+    };
+    available
+      .filter((item) => item.category === "Drinks & Desserts")
+      .slice(0, 2)
+      .forEach(addPick);
+    available
+      .filter((item) =>
+        /rice|pancit|side|soup|salad|snack/i.test(item.name + " " + (item.description || ""))
+      )
+      .forEach(addPick);
+    available.forEach(addPick);
+    return picks;
+  }
+
+  function quickAddCard(item) {
+    return (
+      '<article class="cart-quick-card">' +
+      '<div class="cart-quick-media"><img src="' + esc(item.image_url) + '" alt="' + esc(item.name) + '" loading="lazy"></div>' +
+      '<div class="cart-quick-copy"><strong>' + esc(item.name) + "</strong>" +
+      "<span>" + money(item.price_php) + " each</span></div>" +
+      '<button class="cart-quick-button" type="button" data-quick-add="' + item.id + '">+ Add</button>' +
+      "</article>"
+    );
+  }
+
   function renderCart() {
     if (!cartItemsEl) return;
     const entries = [];
@@ -464,12 +500,24 @@
       })
       .join("");
 
+    const suggestions = quickAddSuggestions(entries);
+    if (cartQuickGrid) cartQuickGrid.innerHTML = suggestions.map(quickAddCard).join("");
+    if (cartQuickAdd) cartQuickAdd.hidden = suggestions.length === 0;
+
     if (cartEmpty) cartEmpty.hidden = entries.length > 0;
-    if (cartFooter) cartFooter.hidden = entries.length === 0;
+    if (cartFooter) cartFooter.hidden = false;
     if (cartItemsEl) cartItemsEl.hidden = entries.length === 0;
 
+    const count = cartQuantity();
     const countEl = $("#cartItemCount");
-    if (countEl) countEl.textContent = "(" + cartQuantity() + ")";
+    if (countEl) countEl.textContent = "(" + count + ")";
+    const summaryCount = $("#cartSummaryCount");
+    if (summaryCount) summaryCount.textContent = count === 1 ? "1 item" : count + " items";
+    const clearButton = $("#clearCartButton");
+    if (clearButton) clearButton.disabled = entries.length === 0;
+    const checkoutButton = $("#checkoutButton");
+    if (checkoutButton) checkoutButton.disabled = entries.length === 0;
+
     const subtotal = cartSubtotal();
     const subtotalEl = $("#cartSubtotal");
     const totalEl = $("#cartTotal");
@@ -525,6 +573,15 @@
     cartDrawer.setAttribute("aria-hidden", "true");
     cartBackdrop.hidden = true;
     syncBodyLock();
+  }
+
+  function clearCart() {
+    if (!state.cart.size) return;
+    state.cart.clear();
+    persistCart();
+    renderCart();
+    renderMenu();
+    toast("Bag cleared", "Your Hatod bag is ready for a fresh start.", "info");
   }
 
   /* ------------------------------------------------------------------ */
@@ -1393,6 +1450,7 @@
 
   $("#cartButton") && $("#cartButton").addEventListener("click", openCart);
   $("#cartCloseButton") && $("#cartCloseButton").addEventListener("click", closeCart);
+  $("#clearCartButton") && $("#clearCartButton").addEventListener("click", clearCart);
   cartBackdrop && cartBackdrop.addEventListener("click", closeCart);
   $("#cartBrowseButton") &&
     $("#cartBrowseButton").addEventListener("click", () => {
@@ -1416,6 +1474,13 @@
         setCartQuantity(Number(remove.dataset.cartRemove), 0);
         toast("Removed from bag", "The dish was taken out of your hatod bag.", "info");
       }
+    });
+
+  cartQuickGrid &&
+    cartQuickGrid.addEventListener("click", (event) => {
+      const add = event.target.closest("[data-quick-add]");
+      if (!add) return;
+      addToCart(Number(add.dataset.quickAdd), 1);
     });
 
   $("#checkoutMunicipality") &&

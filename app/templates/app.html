@@ -405,36 +405,64 @@
     </div>
   </footer>
 
-  <!-- Cart drawer -->
-  <div class="drawer-backdrop" id="cartBackdrop" hidden></div>
-  <aside class="cart-drawer" id="cartDrawer" aria-hidden="true" aria-labelledby="cartTitle">
-    <div class="cart-header">
-      <div>
+  <!-- Hatod bag modal -->
+  <div class="cart-backdrop" id="cartBackdrop" hidden></div>
+  <aside class="cart-drawer" id="cartDrawer" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="cartTitle">
+    <header class="cart-header">
+      <div class="cart-title-block">
         <span class="section-kicker">Your selection</span>
         <h2 id="cartTitle">Hatod bag <span id="cartItemCount">(0)</span></h2>
       </div>
-      <button class="icon-button" type="button" id="cartCloseButton" aria-label="Close cart">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
-      </button>
-    </div>
-    <div class="cart-body" id="cartBody">
-      <div class="cart-empty" id="cartEmpty">
-        <span class="empty-icon">🛺</span>
-        <h3>Your hatod bag is empty</h3>
-        <p>Add a heritage dish and we'll bring Aklan to your doorstep.</p>
-        <button type="button" class="primary-cta small" id="cartBrowseButton"><span>Browse the menu</span></button>
+      <div class="cart-header-actions">
+        <button class="cart-clear" type="button" id="clearCartButton">Clear bag</button>
+        <button class="icon-button cart-close" type="button" id="cartCloseButton" aria-label="Close bag">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
       </div>
-      <div class="cart-items" id="cartItems"></div>
-    </div>
-    <div class="cart-footer" id="cartFooter" hidden>
-      <div class="cart-line"><span>Subtotal</span><strong id="cartSubtotal">₱0.00</strong></div>
-      <div class="cart-line muted"><span>Delivery fee</span><span>Calculated at checkout</span></div>
-      <div class="cart-total"><span>Total</span><strong id="cartTotal">₱0.00</strong></div>
-      <button class="primary-cta" type="button" id="checkoutButton">
-        <span>Continue to checkout</span>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-      </button>
-      <p class="cart-secure"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.6 2.9 8.1 7 10 4.1-1.9 7-5.4 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg>Secure checkout · Cash, GCash, or Maya</p>
+    </header>
+
+    <div class="cart-layout">
+      <section class="cart-main" aria-label="Bag items">
+        <div class="cart-empty" id="cartEmpty">
+          <span class="empty-icon">🛺</span>
+          <h3>Your hatod bag is empty</h3>
+          <p>Add a heritage dish and we'll bring Aklan to your doorstep.</p>
+          <button type="button" class="primary-cta small" id="cartBrowseButton"><span>Browse menu</span></button>
+        </div>
+        <div class="cart-items" id="cartItems"></div>
+
+        <section class="cart-quick-add" id="cartQuickAdd" hidden>
+          <div class="cart-quick-head">
+            <div>
+              <span class="section-kicker">Make it a feast</span>
+              <h3>Complete your meal</h3>
+            </div>
+            <span class="cart-quick-hint">One tap to add</span>
+          </div>
+          <div class="cart-quick-grid" id="cartQuickGrid"></div>
+        </section>
+      </section>
+
+      <aside class="cart-footer" id="cartFooter" aria-label="Order summary">
+        <div class="cart-summary-head">
+          <span class="section-kicker">Order summary</span>
+          <span class="cart-summary-count" id="cartSummaryCount">0 items</span>
+        </div>
+        <div class="cart-eta-badge">
+          <span class="cart-eta-icon">⌁</span>
+          <span>Estimated delivery: <strong>25–35 mins</strong></span>
+        </div>
+        <div class="cart-totals">
+          <div class="cart-line"><span>Subtotal</span><strong id="cartSubtotal">₱0.00</strong></div>
+          <div class="cart-line muted"><span>Delivery fee</span><span>Calculated at checkout</span></div>
+          <div class="cart-total"><span>Total</span><strong id="cartTotal">₱0.00</strong></div>
+        </div>
+        <button class="primary-cta cart-checkout-button" type="button" id="checkoutButton">
+          <span>Continue to checkout</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </button>
+        <p class="cart-secure"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.6 2.9 8.1 7 10 4.1-1.9 7-5.4 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg>Secure checkout • Cash, GCash, or Maya</p>
+      </aside>
     </div>
   </aside>
 
