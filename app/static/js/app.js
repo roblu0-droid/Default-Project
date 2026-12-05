@@ -318,7 +318,6 @@
       if (id) {
         addToCart(id, 1);
         closeDishModal();
-        openCart();
       }
     });
 
@@ -1441,7 +1440,6 @@
       if (add) {
         event.stopPropagation();
         addToCart(Number(add.dataset.add), 1);
-        openCart();
         return;
       }
       const dish = event.target.closest("[data-dish-open]");
@@ -1641,7 +1639,6 @@
         renderMenu();
         if (added > 0) {
           closeOrderModal();
-          openCart();
           toast("Bag refilled", added + " item(s) added from " + order.reference + ".", "success");
         } else {
           toast("Nothing available", "Those dishes are out of stock right now.", "error");
